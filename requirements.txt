@@ -1,0 +1,12 @@
+# Data Manipulation and Analysis
+numpy
+pandas
+
+# Scientific Computing and Optimization
+scipy
+
+# Data Visualization
+matplotlib
+
+# Financial Data Acquisition
+yfinance
