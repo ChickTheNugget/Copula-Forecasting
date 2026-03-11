@@ -24,6 +24,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from Postprocessing.Utilities.load_data_util import (
     load_score_env, load_dm_statistics, pretty_score_name,
 )
+from Creating_Plots.Utilities.phase_plots import create_phase_plots
+from Creating_Plots.Utilities.dm_blend_plots import create_dm_blend_plots
+from Creating_Plots.Utilities.dm_comprehensive_plots import create_comprehensive_dm_plots
 
 def change_names(model_name):
     mapping = {
@@ -427,6 +430,20 @@ def create_all_plots(config):
     with open(esvs_path, "w") as f:
         f.write(latex_str)
     print(f"  saved esvs_table.tex", flush=True)
+
+    # --- Phase 1 & Phase 2 plots ---
+    print("working on: Phase 1 & Phase 2 plots", flush=True)
+    file_name = f"{all_groups_info['group_names'].iloc[0]}_mout_{all_groups_info['output_dim_standard'].iloc[0]}"
+    score_env = load_score_env(config, file_name)
+    create_phase_plots(config, score_env)
+
+    # --- DM test: Blend vs benchmarks ---
+    print("working on: DM Blend vs benchmarks", flush=True)
+    create_dm_blend_plots(config, score_env)
+
+    # --- Comprehensive DM comparisons ---
+    print("working on: Comprehensive DM comparisons", flush=True)
+    create_comprehensive_dm_plots(config, score_env)
 
 
 if __name__ == "__main__":

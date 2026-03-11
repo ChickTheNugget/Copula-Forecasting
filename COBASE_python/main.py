@@ -42,10 +42,8 @@ def main():
     # 4. Creating plots
     print(f"\nCreating Plots", flush=True)
     t0 = _time.time()
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from importlib import import_module
-    plots_mod = import_module("Creating Plots.create_plots_paper_selection")
-    plots_mod.create_all_plots(config)
+    from Creating_Plots.create_plots_paper_selection import create_all_plots
+    create_all_plots(config)
     print(f"Plots completed in {_time.time()-t0:.1f}s", flush=True)
 
     print(f"\nCOBASE finished in {(_time.time()-pipeline_start)/60:.1f} minutes ===", flush=True)

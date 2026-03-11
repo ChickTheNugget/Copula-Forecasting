@@ -159,6 +159,31 @@ def postprocess_all(config, file_name, observation_columns, ensemble_regex, outp
     frank_sh = mvpp_adjusted(method="Frank", EMOS_sample=emos_q["mvppout"],
                              shuffle=True, MVPP_sample=frank["mvppout"], variant="Q")
 
+    ##############################################################
+    ## Phase 1: Ensemble-Window Copula (find optimal window i) ##
+    ##############################################################
+    print(f"\n--- Phase 1: Ensemble-Window Copula (testing window sizes) ---", flush=True)
+    ens_windows = [1, 2, 3, 5, 7, 10, 15, 20, 25, 30]
+
+    for i in ens_windows:
+        mvpp_adjusted(method="EnsWin", ens_window=i, variant=f"i{i}",
+                      EMOS_sample=emos_q["mvppout"])
+
+    ##############################################################
+    ## Phase 2: Blended Copula (find optimal blend ratio r)     ##
+    ##   Test all combinations of ens_window x blend_ratio      ##
+    ##############################################################
+    print(f"\n--- Phase 2: Blended Copula (testing window x ratio grid) ---", flush=True)
+    blend_ens_windows = [1, 3, 5, 10, 15, 20, 30]
+    blend_ratios = [0.0, 0.2, 0.4, 0.5, 0.6, 0.8, 1.0]
+
+    for bw in blend_ens_windows:
+        for r in blend_ratios:
+            label = f"i{bw}_r{int(r*100)}"
+            mvpp_adjusted(method="Blend", ens_window=bw,
+                          blend_ratio=r, variant=label,
+                          EMOS_sample=emos_q["mvppout"])
+
     #####################
     ## Save the scores ##
     #####################
