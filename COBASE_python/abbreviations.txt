@@ -1,0 +1,80 @@
+COBASE Abbreviations
+====================
+
+General
+-------
+COBASE      Copula-Based Ensemble postprocessing
+EMOS        Ensemble Model Output Statistics
+UVPP        Univariate Post-Processing
+MVPP        Multivariate Post-Processing
+DM          Diebold-Mariano (statistical test)
+ENS         Ensemble (raw ensemble forecast)
+
+EMOS Variants
+-------------
+EMOS-R      EMOS with Random sampling
+EMOS-Q      EMOS with Quantile-based sampling
+EMOS-QO     EMOS Quantile (ordered)
+EMOS-S      EMOS Stratified sampling
+EMOS-T      EMOS Transformed sampling
+
+Multivariate Methods
+--------------------
+ECC         Ensemble Copula Coupling
+ECC-Q       ECC applied to EMOS-Q samples
+SSh         Schaake Shuffle
+SSh-H       Schaake Shuffle with Historical window
+SSh-I14     Schaake Shuffle with Interval of 14 days
+SimSSh      Similarity-based Schaake Shuffle
+SimSchaake-R    SimSchaake with Random EMOS samples
+SimSchaake-Q    SimSchaake with Quantile EMOS samples
+
+Copula Methods
+--------------
+GCA         Gaussian Copula Approach
+CopGCA      Copula-fitted Gaussian Copula Approach (fitted via itau method)
+Clayton     Clayton (Archimedean) copula
+Frank       Frank (Archimedean) copula
+Gumbel      Gumbel (Archimedean) copula
+
+COBASE Shuffled Variants
+------------------------
+COBASE-CopGCA-Q    COBASE shuffle with Gaussian copula on EMOS-Q samples
+COBASE-Clayton-Q   COBASE shuffle with Clayton copula on EMOS-Q samples
+COBASE-Frank-Q     COBASE shuffle with Frank copula on EMOS-Q samples
+COBASE-Gumbel-Q    COBASE shuffle with Gumbel copula on EMOS-Q samples
+
+Short Display Names (config)
+-----------------------------
+CopGCAsh-Q      Short for COBASE-CopGCA-Q (shuffled)
+Claytonsh-Q     Short for COBASE-Clayton-Q (shuffled)
+Franksh-Q       Short for COBASE-Frank-Q (shuffled)
+Gumbelsh-Q      Short for COBASE-Gumbel-Q (shuffled)
+
+Scoring Metrics
+---------------
+CRPS        Continuous Ranked Probability Score (univariate)
+ES          Energy Score (multivariate)
+VS          Variogram Score (multivariate)
+PIT         Probability Integral Transform (calibration diagnostic)
+
+Config Keys
+-----------
+dmcrps          DM test for CRPS scores
+dmmvsimssh      DM test for multivariate SimSchaake comparison
+dmesvs_mvpp     DM test for ES/VS on multivariate post-processing methods
+dmesvs_parcop   DM test for ES/VS on parametric copula methods
+bm              Benchmark model(s)
+
+Data Columns
+------------
+T2M         Temperature at 2 metres (weather variable)
+M_0..M_9    Ensemble members 0 through 9
+obs         Observation (ground truth)
+td          Time day index (dense rank of forecast dates)
+
+Other
+-----
+BFGS        Broyden-Fletcher-Goldfarb-Shanno (optimization algorithm)
+CDF         Cumulative Distribution Function
+itau        Inversion of Kendall's tau (copula fitting method)
