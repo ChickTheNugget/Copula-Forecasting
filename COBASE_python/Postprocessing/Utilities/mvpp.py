@@ -184,6 +184,38 @@ def postprocess_all(config, file_name, observation_columns, ensemble_regex, outp
                           blend_ratio=r, variant=label,
                           EMOS_sample=emos_q["mvppout"])
 
+    ###################################################################
+    ## Phase 3: Blended Archimedean Copulas (Clayton, Frank, Gumbel) ##
+    ##   Test all combinations of ens_window x blend_ratio           ##
+    ###################################################################
+    print(f"\n--- Phase 3: Blended Archimedean Copulas (testing window x ratio grid) ---", flush=True)
+    blend_arch_methods = ["BlendClayton", "BlendFrank", "BlendGumbel"]
+
+    for arch_method in blend_arch_methods:
+        for bw in blend_ens_windows:
+            for r in blend_ratios:
+                label = f"i{bw}_r{int(r*100)}"
+                mvpp_adjusted(method=arch_method, ens_window=bw,
+                              blend_ratio=r, variant=label,
+                              EMOS_sample=emos_q["mvppout"])
+
+    ########################################################################
+    ## Phase 4: Balanced Blend (i days historical, i days ensemble)      ##
+    ##   Both observation and ensemble windows use the same size i       ##
+    ########################################################################
+    print(f"\n--- Phase 4: Balanced Blend (i hist x i ens x ratio grid) ---", flush=True)
+    balanced_methods = ["BlendBalanced", "BlendBalancedClayton", "BlendBalancedFrank", "BlendBalancedGumbel"]
+    balanced_windows = [3, 5, 7, 10, 15, 20, 30]
+    balanced_ratios = [0.0, 0.2, 0.4, 0.5, 0.6, 0.8, 1.0]
+
+    for bal_method in balanced_methods:
+        for bw in balanced_windows:
+            for r in balanced_ratios:
+                label = f"i{bw}_r{int(r*100)}"
+                mvpp_adjusted(method=bal_method, ens_window=bw,
+                              blend_ratio=r, variant=label,
+                              EMOS_sample=emos_q["mvppout"])
+
     #####################
     ## Save the scores ##
     #####################

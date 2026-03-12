@@ -5,7 +5,7 @@
 #set math.equation(numbering: "(1)")
 
 #align(center)[
-  #text(size: 20pt, weight: "bold")[COBASE Pipeline Overview]
+  #text(size: 20pt, weight: "bold")[COBASE Overview]
   #v(0.5em)
   #text(size: 12pt)[Copula-Based Ensemble Post-Processing]
   #v(0.3em)
@@ -145,7 +145,6 @@ def mvpp_latent_obs(copula_function, training_window):
 
 === CopGCA (Gaussian Copula Approximation)
 
-Fits a plain multivariate Gaussian copula with unstructured correlation matrix via Kendall's tau inversion (matching R's `fitCopula(normalCopula(dim=d, dispstr="un"), method="itau")`). For each pair $(i, j)$, compute Kendall's $tau_(i j)$ and convert to Gaussian copula correlation $rho_(i j) = sin(pi/2 dot tau_(i j))$. The resulting matrix is made positive-definite if needed.
 
 ```
 # Fit: pairwise Kendall's tau -> Gaussian correlation matrix
@@ -162,7 +161,7 @@ mvppout[t, :, j] = norm.ppf(u[:, j], mu[j], sigma[j])
 
 === Archimedean Copulas (Clayton, Frank, Gumbel)
 
-Fits a plain $d$-dimensional Archimedean copula with a single parameter $theta$ (matching R's `fitCopula(claytonCopula(dim=d), method="itau")`). Unlike the Gaussian copula which has a separate $rho$ per pair, Archimedean copulas use one shared $theta$ for all pairs --- estimated from the average pairwise Kendall's tau:
+Fits a plain $d$-dimensional Archimedean copula with a single parameter $theta$.
 
 $ tau_"avg" = 1 / binom(d, 2) sum_(i < j) tau_(i j) $
 
@@ -180,8 +179,6 @@ Then inverted via the family-specific $tau$--$theta$ relationship:
   ),
   caption: [Archimedean parameter estimation via Kendall's tau],
 )
-
-Sampling uses the Marshall-Olkin algorithm (Gamma mixing for Clayton, stable distribution for Gumbel, logarithmic series for Frank). Falls back to independent marginals if fitting or parameter validation fails.
 
 ```
 # Fit: average Kendall's tau -> single theta
@@ -225,10 +222,9 @@ Window sizes tested: $i in {1, 2, 3, 5, 7, 10, 15, 20, 25, 30}$.
 
 == Blended Copula (Blend)
 
-The blend method constructs a dependence structure by combining two Gaussian copula correlation matrices --- one from past observations and one from recent ensemble forecasts --- into a single blended matrix. Two hyperparameters control this: the ensemble window size $i$ and the blend ratio $r$.
-
 === Blend the two matrices
-
+- $tau_"hist"$: from the 30-day observation window 
+- $tau_"ens"$: from $i$ days of raw ensemble members
 Take a convex combination:
 
 $ Sigma_"blend" = r dot Sigma_"hist" + (1 - r) dot Sigma_"ens", quad r in [0, 1] $ <eq-blend>
@@ -334,7 +330,6 @@ create_all_plots(config)
 
 #figure(
   image("Results/Figures/flos_dmcrps_t2m.png", width: 90%),
-  caption: [DM test for CRPS: EMOS-Q vs EMOS-R per station. All three stations show DM $> 2$, confirming EMOS-Q (quantile-based) significantly outperforms EMOS-R (random draws) in univariate calibration.],
 )
 
 == Quantile vs Random Reordering
@@ -348,40 +343,34 @@ create_all_plots(config)
 
 #figure(
   image("Results/Figures/flos_dmesvs_parcop.png", width: 90%),
-  caption: [DM test: each COBASE-shuffled copula vs its unshuffled version. All four copula families (GCA, Clayton, Frank, Gumbel) show significant improvement from COBASE shuffling on both ES and VS.],
 )
 
 == Standard MVPP Methods vs COBASE-GCA
 
 #figure(
   image("Results/Figures/flos_dmesvs_mvpp.png", width: 90%),
-  caption: [DM test: SSh, SimSSh, ECC, and unshuffled GCA vs COBASE-GCA-Q. Negative DM values indicate COBASE-GCA outperforms the benchmark on ES. On VS, the picture is more mixed.],
 )
 
-== Phase 1: Ensemble Window Optimization
+== Ensemble Window Optimization
 
 #figure(
   image("Results/Figures/phase1_enswin_scores.png", width: 100%),
-  caption: [Phase 1 scores vs ensemble window size $i$. EnsWin uses the COBASE approach (fit copula on ensemble $arrow$ sample $arrow$ rank $arrow$ reorder EMOS-Q). Small windows ($i = 1$--$3$) are competitive with COBASE-GCA-Q but larger windows degrade.],
 )
 
-== Phase 2: Blend Heatmaps
+== Blend Heatmaps
 
 #figure(
   image("Results/Figures/phase2_heatmap_es.png", width: 85%),
-  caption: [Energy Score heatmap over the $(i, r)$ grid. The blue-outlined cell marks the optimal configuration. Higher $r$ (more observation weight) consistently improves ES. The best blend beats both COBASE-GCA-Q and ECC-Q reference scores.],
 )
 
 #figure(
   image("Results/Figures/phase2_heatmap_vs.png", width: 85%),
-  caption: [Variogram Score heatmap. The VS optimum may differ from the ES optimum. Pure ensemble ($r = 0$) degrades sharply for larger windows. High $r$ values are needed for competitive VS.],
 )
 
-== Phase 2: Blend Lines
+== Blend Lines
 
 #figure(
   image("Results/Figures/phase2_blend_lines.png", width: 100%),
-  caption: [ES and VS vs blend ratio $r$, one line per window size. All blend lines converge toward high $r$. Larger windows need more observation weight to recover. The raw ensemble (grey dotted) is a lower bound that post-processing methods cannot reach.],
 )
 
 == DM Tests: Blend vs Benchmarks
@@ -430,4 +419,162 @@ create_all_plots(config)
 
 #figure(
   image("Results/Figures/dm_blend_vs_pure.png", width: 100%),
+)
+
+== Blended Archimedean Copulas (BlendClayton, BlendFrank, BlendGumbel)
+
+
+- $tau_"hist"$: from the 30-day observation window 
+- $tau_"ens"$: from $i$ days of raw ensemble members
+
+Then blend:
+
+$ tau_"blend" = r dot tau_"hist" + (1 - r) dot tau_"ens", quad r in [0, 1] $ <eq-blend-arch>
+
+
+Sampling then proceeds identically to the standard Archimedean methods, followed by the COBASE reorder against EMOS-Q.
+
+```
+for each test day t:
+    # Step 1: observation-based tau (30-day window)
+    z_obs = (obs[t-30:t] - mu_train) / sigma_train
+    u_obs = norm.cdf(z_obs)
+    tau_hist = mean of all pairwise kendalltau(u_obs)
+
+    # Step 2: ensemble-based tau (i-day window)
+    ens_pooled = ensfc[t-i+1 : t+1].reshape(-1, d)
+    u_ens = rank(ens_pooled) / (i*m + 1)
+    tau_ens = mean of all pairwise kendalltau(u_ens)
+
+    # Step 3: blend and convert
+    tau_blend = r * tau_hist + (1-r) * tau_ens
+    theta = invert_tau_theta(tau_blend, method)
+
+    # Step 4: sample and COBASE reorder
+    u_sample = sample_archimedean(method, theta, d, m)
+    copula_sample = norm.ppf(u_sample, mu, sigma)
+    for each dimension j:
+        ranks = rank(copula_sample[:, j])
+        mvppout[t, :, j] = emos_q[t, ranks, j]
+```
+
+=== Grid search
+
+The same grid of 7 window sizes $times$ 7 blend ratios = 49 configurations is tested for each of the three Archimedean families, giving $3 times 49 = 147$ additional configurations.
+
+=== Blend-Clayton Heatmaps
+
+#figure(
+  image("Results/Figures/phase3_heatmap_es_blendclayton.png", width: 85%),
+)
+
+#figure(
+  image("Results/Figures/phase3_heatmap_vs_blendclayton.png", width: 85%),
+)
+
+=== Blend-Frank Heatmaps
+
+#figure(
+  image("Results/Figures/phase3_heatmap_es_blendfrank.png", width: 85%),
+)
+
+#figure(
+  image("Results/Figures/phase3_heatmap_vs_blendfrank.png", width: 85%),
+)
+
+=== Blend-Gumbel Heatmaps
+
+#figure(
+  image("Results/Figures/phase3_heatmap_es_blendgumbel.png", width: 85%),
+)
+
+#figure(
+  image("Results/Figures/phase3_heatmap_vs_blendgumbel.png", width: 85%),
+)
+
+=== Blend-Archimedean Lines
+
+#figure(
+  image("Results/Figures/phase3_blend_lines_blendclayton.png", width: 100%),
+)
+
+#figure(
+  image("Results/Figures/phase3_blend_lines_blendfrank.png", width: 100%),
+)
+
+#figure(
+  image("Results/Figures/phase3_blend_lines_blendgumbel.png", width: 100%),
+)
+
+=== DM Tests: BlendFrank vs COBASE and Blend Methods
+
+#figure(
+  image("Results/Figures/dm_blendfrank_vs_cobase.png", width: 100%),
+)
+
+== Balanced Blend
+
+- $tau_"hist"$: from the i-day observation window 
+- $tau_"ens"$: from $i$ days of raw ensemble members
+
+For the Gaussian case:
+
+$ Sigma_"blend" = r dot hat(Sigma)_"obs"^((i)) + (1-r) dot hat(Sigma)_"ens"^((i)) $
+
+For the Archimedean case:
+
+$ tau_"blend" = r dot hat(tau)_"obs"^((i)) + (1-r) dot hat(tau)_"ens"^((i)) $
+
+The same grid of 7 window sizes $times$ 7 blend ratios = 49 configurations is tested for each of the four copula families (Gaussian, Clayton, Frank, Gumbel), giving $4 times 49 = 196$ configurations.
+
+=== Balanced Blend Lines
+
+#figure(
+  image("Results/Figures/phase4_blend_lines_blendbalanced.png", width: 100%),
+)
+
+#figure(
+  image("Results/Figures/phase4_blend_lines_blendbalancedclayton.png", width: 100%),
+)
+
+#figure(
+  image("Results/Figures/phase4_blend_lines_blendbalancedfrank.png", width: 100%),
+)
+
+#figure(
+  image("Results/Figures/phase4_blend_lines_blendbalancedgumbel.png", width: 100%),
+)
+
+=== DM Tests: BlendBalancedFrank vs COBASE and Blend Methods
+
+#figure(
+  image("Results/Figures/dm_balanced_vs_cobase.png", width: 100%),
+)
+
+== Conclusion
+
+=== Summary of key methods
+
+#table(
+  columns: (1fr, auto, auto),
+  align: (left, right, right),
+  [*Method*], [*ES*], [*VS*],
+  [Raw ensemble], [1.5686], [1.6040],
+  [ECC-Q], [1.5874], [1.5732],
+  [SimSchaake-Q], [1.5881], [1.6046],
+  [SSh-I14-Q], [1.6044], [1.7281],
+  [COBASE-CopGCA-Q], [1.5835], [1.6051],
+  [COBASE-Clayton-Q], [1.5818], [1.6002],
+  [COBASE-Frank-Q], [1.5881], [1.5732],
+  [COBASE-Gumbel-Q], [1.5878], [1.5944],
+  [EnsWin-i7 (best EnsWin)], [1.5858], [1.6583],
+  [Blend-i5\_r80 (best Gaussian)], [1.5806], [1.6015],
+  [BlendClayton-i5\_r50], [1.5812], [1.5957],
+  [*BlendFrank-i10\_r60*], [*1.5802*], [*1.5604*],
+  [BlendGumbel-i30\_r80], [1.5854], [1.6034],
+  [BlendBalanced-i10\_r50], [1.5814], [1.6179],
+  [BlendBalancedClayton-i30\_r100], [1.5854], [1.6262],
+  [*BlendBalancedFrank-i15\_r60*], [*1.5809*], [*1.5426*],
+  [BlendBalancedGumbel-i30\_r80], [1.5854], [1.6034],
+  [EMOS-Q], [1.6405], [1.9829],
 )

@@ -88,6 +88,13 @@ def mvpp(method, transformed_data, score_env, trainingWindow=None, variant=None,
             "Gumbel": lambda: mvpp_arch(method, n, m, d, obs_init, obs, postproc_out_init, postproc_out, EMOS_sample, trainingWindow, output_dim),
             "EnsWin": lambda: mvpp_ens_window(n, m, d, ensfc_init, ensfc, postproc_out, ens_window, output_dim, EMOS_sample=EMOS_sample),
             "Blend": lambda: mvpp_blend(n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, trainingWindow, output_dim, EMOS_sample=EMOS_sample),
+            "BlendClayton": lambda: mvpp_blend_arch("Clayton", n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, trainingWindow, output_dim, EMOS_sample=EMOS_sample),
+            "BlendFrank": lambda: mvpp_blend_arch("Frank", n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, trainingWindow, output_dim, EMOS_sample=EMOS_sample),
+            "BlendGumbel": lambda: mvpp_blend_arch("Gumbel", n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, trainingWindow, output_dim, EMOS_sample=EMOS_sample),
+            "BlendBalanced": lambda: mvpp_blend(n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, ens_window, output_dim, EMOS_sample=EMOS_sample),
+            "BlendBalancedClayton": lambda: mvpp_blend_arch("Clayton", n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, ens_window, output_dim, EMOS_sample=EMOS_sample),
+            "BlendBalancedFrank": lambda: mvpp_blend_arch("Frank", n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, ens_window, output_dim, EMOS_sample=EMOS_sample),
+            "BlendBalancedGumbel": lambda: mvpp_blend_arch("Gumbel", n, m, d, ensfc_init, ensfc, obs_init, obs, postproc_out_init, postproc_out, ens_window, blend_ratio, ens_window, output_dim, EMOS_sample=EMOS_sample),
         }
         res = dispatch[method]()
     else:
@@ -860,3 +867,148 @@ def mvpp_blend(n, m, d, ensfc_init, ensfc, obs_init, obs,
 
     print(f"  mvpp_blend completed in {_time.time()-start:.1f}s", flush=True)
     return {"mvppout": mvppout}
+
+
+# ===================================================================
+# Phase 3: Blended Archimedean Copula (BlendClayton, BlendFrank, BlendGumbel)
+#
+# Blends the Kendall's tau from two sources:
+#   tau_blend = r * tau_hist + (1 - r) * tau_ens
+#
+# tau_hist: average pairwise tau from 30-day observation window
+# tau_ens:  average pairwise tau from ens_window days of raw ensemble
+# r: blend ratio (0 = pure ensemble, 1 = pure history)
+#
+# The blended tau is then converted to theta via the family-specific
+# tau-theta relationship and sampled using the Marshall-Olkin algorithm.
+# ===================================================================
+
+def _avg_kendall_tau(uniform_data, d):
+    """Compute the average pairwise Kendall's tau across all dimension pairs."""
+    tau_sum = 0.0
+    count = 0
+    for i in range(d):
+        for j in range(i + 1, d):
+            tau, _ = stats.kendalltau(uniform_data[:, i], uniform_data[:, j])
+            if not np.isnan(tau):
+                tau_sum += tau
+                count += 1
+    if count == 0:
+        return 0.0
+    return tau_sum / count
+
+
+def mvpp_blend_arch(arch_method, n, m, d, ensfc_init, ensfc, obs_init, obs,
+                    postproc_out_init, postproc_out,
+                    ens_window, blend_ratio, obs_training_window, output_dim,
+                    EMOS_sample=None):
+    """Blended Archimedean copula: blend Kendall's tau from observations and
+    ensemble, convert to theta, sample via Marshall-Olkin, then COBASE reorder.
+
+    Parameters
+    ----------
+    arch_method : str
+        One of "Clayton", "Frank", "Gumbel".
+    ens_window : int
+        Number of past days of ensemble to use for tau_ens.
+    blend_ratio : float
+        r in [0, 1]. Weight for the observation (history) tau.
+        r=1.0 is pure observation-based.
+        r=0.0 is pure ensemble-based.
+    obs_training_window : int
+        Number of past days of observations for tau_hist (typically 30).
+    EMOS_sample : array (n, output_dim, d)
+        EMOS-Q samples to reorder by copula ranks.
+    """
+    import time as _time
+
+    print(f"  mvpp_blend_arch ({arch_method}): n={n}, d={d}, ens_window={ens_window}, "
+          f"blend_ratio={blend_ratio}", flush=True)
+    start = _time.time()
+
+    mvppout = np.full((n, output_dim, d), np.nan)
+
+    ensfc_all = np.concatenate([ensfc_init, ensfc], axis=0)
+    obs_all = np.concatenate([obs_init, obs], axis=0)
+    pp_all = np.concatenate([postproc_out_init, postproc_out], axis=0)
+
+    for nn in range(n):
+        if nn % 50 == 0 or nn == n - 1:
+            print(f"    Blend-{arch_method} day {nn+1}/{n} ({_time.time()-start:.1f}s)", flush=True)
+
+        t = ensfc_init.shape[0] + nn  # absolute index
+
+        pp_test = postproc_out[nn, :, :]
+
+        # --- tau_hist: from observations ---
+        obs_start = t - obs_training_window
+        obs_end = t
+        obs_train = obs_all[obs_start:obs_end, :]
+        pp_train = pp_all[obs_start:obs_end, :, :]
+        obs_latent = (obs_train - pp_train[:, :, 0]) / pp_train[:, :, 1]
+        obs_uniform = stats.norm.cdf(obs_latent)
+        tau_hist = _avg_kendall_tau(obs_uniform, d)
+
+        # --- tau_ens: from ensemble ---
+        ens_start = max(0, t - ens_window + 1)
+        ens_end = t + 1
+        ens_train = ensfc_all[ens_start:ens_end, :, :]
+        ens_pooled = ens_train.reshape(-1, d)
+        ens_uniform = _ens_to_uniform(ens_pooled, d)
+        tau_ens = _avg_kendall_tau(ens_uniform, d)
+
+        # --- Blend tau ---
+        r = blend_ratio
+        tau_blend = r * tau_hist + (1 - r) * tau_ens
+
+        # --- Convert blended tau to theta and sample ---
+        try:
+            theta = _itau_archimedean_theta_from_tau(tau_blend, arch_method)
+            if theta is None:
+                raise ValueError("Invalid theta")
+
+            u_sample = _sample_archimedean_copula(arch_method, theta, d, output_dim)
+            copula_sample = np.empty((output_dim, d))
+            for i in range(d):
+                copula_sample[:, i] = stats.norm.ppf(u_sample[:, i],
+                                                      loc=pp_test[i, 0],
+                                                      scale=pp_test[i, 1])
+
+            # COBASE approach: rank copula samples, reorder EMOS-Q
+            for dd in range(d):
+                ranks = rank_random(copula_sample[:, dd])
+                mvppout[nn, :, dd] = EMOS_sample[nn, :, dd][ranks - 1]
+        except Exception:
+            # Fallback: use EMOS-Q directly (no reordering)
+            mvppout[nn, :, :] = EMOS_sample[nn, :, :]
+
+    print(f"  mvpp_blend_arch ({arch_method}) completed in {_time.time()-start:.1f}s", flush=True)
+    return {"mvppout": mvppout}
+
+
+def _itau_archimedean_theta_from_tau(tau, method):
+    """Convert a single Kendall's tau value to an Archimedean copula theta.
+
+    Same inversion as _itau_archimedean_theta but takes tau directly
+    instead of computing it from data.
+    """
+    if method == "Clayton":
+        if tau <= 0 or tau >= 1:
+            return None
+        theta = 2 * tau / (1 - tau)
+        if theta <= 0:
+            return None
+    elif method == "Gumbel":
+        if tau >= 1 or tau <= 0:
+            return None
+        theta = 1.0 / (1 - tau)
+        if theta < 1:
+            return None
+    elif method == "Frank":
+        theta = _frank_tau_to_theta(tau)
+        if theta is None or theta == 0:
+            return None
+    else:
+        return None
+
+    return theta
